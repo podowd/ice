@@ -64,7 +64,31 @@ export ICEBERG_CREDENTIAL=client_id:client_secret   # optional
 
 ## Commands
 
-All commands take a table identifier as their first argument (e.g. `db.table_name` or `NAMESPACE.TABLE`). All commands support `--json` for machine-readable output and `--catalog` / `-c` to select a catalog.
+All commands support `--json` for machine-readable output and `--catalog` / `-c` to select a catalog.
+
+### `ice ls`
+
+List namespaces in your catalog, or tables within a namespace.
+
+```bash
+ice ls                        # list all namespaces
+ice ls MY_DB                  # list tables in MY_DB
+ice ls MY_DB --json           # JSON output
+```
+
+```
+ Namespaces
+┌────────────┬────────┐
+│ Namespace  │ Tables │
+├────────────┼────────┤
+│ ICEBERG    │     12 │
+│ STAGING    │      3 │
+└────────────┴────────┘
+```
+
+| Flag | Description |
+|------|-------------|
+| `--json` | JSON output |
 
 ### `ice timeline`
 
