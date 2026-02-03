@@ -109,3 +109,41 @@ def schema(
     """Schema evolution viewer."""
     from ice.commands.schema import schema as _schema
     _schema(table, catalog=catalog, version=version, json_output=json)
+
+
+@app.command()
+def compact(
+    table: str = typer.Argument(help="Table identifier (e.g. db.table_name)"),
+    catalog: Optional[str] = typer.Option(None, "--catalog", "-c", help="Catalog name from ~/.icerc.yaml"),
+    days: int = typer.Option(30, "--days", "-d", help="Projection window in days"),
+    top: int = typer.Option(10, "--top", "-t", help="Number of partitions to show"),
+    engine: str = typer.Option("all", "--engine", "-e", help="SQL dialect: spark, snowflake, or all"),
+    json: bool = typer.Option(False, "--json", help="JSON output"),
+) -> None:
+    """Compaction advisor — analyze write patterns and recommend compaction strategy."""
+    from ice.commands.compact import compact as _compact
+    _compact(table, catalog=catalog, days=days, top_partitions=top, engine=engine, json_output=json)
+
+
+@app.command()
+def info(
+    table: str = typer.Argument(help="Table identifier (e.g. db.table_name)"),
+    catalog: Optional[str] = typer.Option(None, "--catalog", "-c", help="Catalog name from ~/.icerc.yaml"),
+    json: bool = typer.Option(False, "--json", help="JSON output"),
+) -> None:
+    """Quick table overview: location, format version, partition spec, sort order, properties."""
+    from ice.commands.info import info as _info
+    _info(table, catalog=catalog, json_output=json)
+
+
+@app.command()
+def expire(
+    table: str = typer.Argument(help="Table identifier (e.g. db.table_name)"),
+    catalog: Optional[str] = typer.Option(None, "--catalog", "-c", help="Catalog name from ~/.icerc.yaml"),
+    older_than: Optional[int] = typer.Option(None, "--older-than", "-o", help="Expire snapshots older than N days"),
+    retain_last: Optional[int] = typer.Option(None, "--retain-last", "-r", help="Always retain last N snapshots"),
+    json: bool = typer.Option(False, "--json", help="JSON output"),
+) -> None:
+    """Snapshot expiration dry-run — show what would be cleaned up."""
+    from ice.commands.expire import expire as _expire
+    _expire(table, catalog=catalog, older_than_days=older_than, retain_last=retain_last, json_output=json)

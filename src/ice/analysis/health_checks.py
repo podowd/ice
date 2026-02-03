@@ -5,7 +5,9 @@ from typing import Literal
 
 import pyarrow as pa
 
+from ice.analysis.compaction_advisor import infer_target_file_size
 from ice.analysis.file_stats import FileStats, compute_file_stats
+from ice.display.tables import format_bytes
 
 
 Severity = Literal["info", "warn", "critical"]
@@ -43,6 +45,59 @@ def check_small_files(data_files: pa.Table) -> HealthResult:
         severity="info",
         message=f"{stats.small_file_count}/{stats.total_files} files under 10 MB",
         recommendation="File sizes look healthy.",
+    )
+
+
+WELL_SIZED_FLOOR = 64 * 1024 * 1024
+
+
+def check_file_count(data_files: pa.Table) -> HealthResult:
+    total = len(data_files)
+    if total == 0:
+        return HealthResult(
+            name="File Count",
+            severity="info",
+            message="No data files",
+            recommendation="Table appears empty.",
+        )
+
+    sizes = data_files.column("file_size_in_bytes").to_pylist()
+    total_size = sum(sizes)
+    stats = compute_file_stats(sizes)
+    small_ratio = stats.small_file_count / stats.total_files if stats.total_files else 0
+    avg_size = total_size / total if total else 0
+
+    if small_ratio < 0.15 and avg_size >= WELL_SIZED_FLOOR:
+        return HealthResult(
+            name="File Count",
+            severity="info",
+            message=f"{total} data files (avg {format_bytes(avg_size)}, {small_ratio:.0%} small)",
+            recommendation="Files are well-sized. File count is appropriate for table size.",
+        )
+
+    target_size, target_label = infer_target_file_size(sizes)
+    ideal_files = max(1, total_size // target_size)
+    ratio = total / ideal_files
+
+    if ratio > 10:
+        return HealthResult(
+            name="File Count",
+            severity="critical",
+            message=f"{total} data files ({ratio:.1f}x the ideal {ideal_files} at {target_label})",
+            recommendation="Run compaction to reduce file count. Too many files degrades read performance.",
+        )
+    if ratio > 7:
+        return HealthResult(
+            name="File Count",
+            severity="warn",
+            message=f"{total} data files ({ratio:.1f}x the ideal {ideal_files} at {target_label})",
+            recommendation="Consider compaction to keep file count manageable.",
+        )
+    return HealthResult(
+        name="File Count",
+        severity="info",
+        message=f"{total} data files ({ratio:.1f}x the ideal {ideal_files} at {target_label})",
+        recommendation="File count is healthy.",
     )
 
 
@@ -205,6 +260,7 @@ def run_all_checks(
     partitions: pa.Table,
 ) -> list[HealthResult]:
     return [
+        check_file_count(data_files),
         check_small_files(data_files),
         check_oversized_files(data_files),
         check_snapshot_bloat(snapshots),

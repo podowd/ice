@@ -112,7 +112,7 @@ ice timeline ICEBERG.MY_TABLE --limit 10
 
 ### `ice health`
 
-Runs six automated health checks and reports findings with severity levels and actionable recommendations.
+Runs automated health checks and reports findings with severity levels and actionable recommendations.
 
 ```bash
 ice health ICEBERG.MY_TABLE
@@ -122,6 +122,7 @@ Checks performed:
 
 | Check | What it detects |
 |-------|----------------|
+| File Count | Total files relative to ideal count based on observed median file size |
 | Small Files | Files under 10 MB (read amplification) |
 | Oversized Files | Files over 1 GB (memory pressure) |
 | Snapshot Bloat | Too many retained snapshots (metadata overhead) |
@@ -202,6 +203,102 @@ ice schema ICEBERG.MY_TABLE --version 0
 |------|-------------|
 | `--version`, `-v` | Show a specific schema version |
 | `--json` | JSON output |
+
+### `ice compact`
+
+Compaction advisor — analyzes write patterns, projects file accumulation, and recommends compaction strategy with ready-to-run SQL.
+
+```bash
+ice compact ICEBERG.MY_TABLE
+ice compact ICEBERG.MY_TABLE --engine snowflake    # only Snowflake SQL
+ice compact ICEBERG.MY_TABLE --engine spark         # only Spark SQL
+ice compact ICEBERG.MY_TABLE --top 5                # top 5 partitions
+```
+
+The advisor requires at least 5 append snapshots before making file accumulation projections. With fewer appends, it reports current table state without extrapolating unreliable growth rates.
+
+Target file size is inferred from the table's observed median file size (excluding small files under 10 MB) rather than a hardcoded value. This means the tool respects whatever size your engine (Snowflake, Spark, etc.) chose to write, and only flags drift from that baseline.
+
+| Flag | Description |
+|------|-------------|
+| `--engine`, `-e` | SQL dialect: `spark`, `snowflake`, or `all` (default) |
+| `--top`, `-t` | Number of partitions to show (default: 10) |
+| `--days`, `-d` | Projection window in days (default: 30) |
+| `--json` | JSON output |
+
+### `ice info`
+
+Quick table overview: location, format version, partition spec, sort order, and table properties.
+
+```bash
+ice info ICEBERG.MY_TABLE
+```
+
+```
+Table: ICEBERG.MY_TABLE
+Location: gs://bucket/path/to/table
+Format Version: 2
+
+Current Schema: v0 (10 fields)
+Partition Spec: [day(event_time), region]
+Sort Order: [timestamp ASC NULLS FIRST]
+Current Snapshot: 5510719240075213409
+
+                Table Properties
+┌────────────────────────────────────┬──────────┐
+│ Property                           │ Value    │
+├────────────────────────────────────┼──────────┤
+│ write.parquet.compression-codec    │ zstd     │
+│ write.target-file-size-bytes       │ 268435456│
+└────────────────────────────────────┴──────────┘
+```
+
+| Flag | Description |
+|------|-------------|
+| `--json` | JSON output |
+
+### `ice expire`
+
+Snapshot expiration analyzer. Without criteria, shows a summary of all snapshots. With criteria, shows what would be expired and provides ready-to-run commands.
+
+```bash
+ice expire ICEBERG.MY_TABLE                          # summary only
+ice expire ICEBERG.MY_TABLE --older-than 30          # expire snapshots > 30 days old
+ice expire ICEBERG.MY_TABLE --retain-last 10         # keep only last 10 snapshots
+ice expire ICEBERG.MY_TABLE --older-than 14 --retain-last 5  # combine criteria
+```
+
+Without flags, shows snapshot distribution and prompts for criteria:
+
+```
+Snapshot Summary: ICEBERG.MY_TABLE
+
+  Total Snapshots    42
+  Oldest             2025-11-01 (94 days ago)
+  Newest             2026-02-03 (0 days ago)
+
+    By Operation
+┌───────────┬───────┐
+│ Operation │ Count │
+├───────────┼───────┤
+│ append    │    38 │
+│ replace   │     4 │
+└───────────┴───────┘
+
+Specify criteria to see expiration plan:
+  --older-than N   Expire snapshots older than N days
+  --retain-last N  Always keep last N snapshots
+```
+
+With criteria, shows expiration plan with commands for PyIceberg, Spark, and Snowflake:
+
+| Flag | Description |
+|------|-------------|
+| `--older-than`, `-o` | Expire snapshots older than N days |
+| `--retain-last`, `-r` | Always keep last N snapshots |
+| `--json` | JSON output |
+
+**Note on Snowflake**: For Snowflake-managed Iceberg tables, snapshot expiration is automatic based on `DATA_RETENTION_TIME_IN_DAYS`. For tables using an external catalog (e.g., Polaris), you must use PyIceberg or Spark to expire snapshots — Snowflake won't delete them.
 
 ## JSON output
 
